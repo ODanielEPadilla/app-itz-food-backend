@@ -5,8 +5,8 @@
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
-    "dev": "nodemons",
-    "build": "npm i && npx tsc",
+    "dev": "nodemon",
+    "build": "tsc",
     "start": "node dist/index.js"
   },
   "keywords": [],
