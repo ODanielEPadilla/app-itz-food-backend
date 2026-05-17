@@ -18,7 +18,15 @@ mongoose.connect(process.env.DB_CONNECTION_STRING as string)
 
 const app = express();
 app.use(express.json());
-app.use(cors());
+app.use(cors({
+  origin: [
+    "https://app-itz-food-frontend-nqbx.onrender.com",
+    "https://app-itz-food-frontend.onrender.com",
+    "http://localhost:5173",
+    "https://localhost:5173"
+  ],
+  credentials: true
+}));
 app.use(morgan('dev'));
 
 //Ruta para verificar que el se este ejecutando
