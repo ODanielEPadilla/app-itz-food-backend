@@ -1,49 +1,65 @@
 import "dotenv/config";
-import type { Request, Response } from 'express';
+import type { Request, Response } from "express";
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import morgan from "morgan";
+import { v2 as cloudinary } from "cloudinary";
 
-mongoose.connect(process.env.DB_CONNECTION_STRING as string)
-    .then( () => {
-        console.log("Base de datos conectada");
-    })
-    .catch( (e) => {
-        console.log("Error al conectar");
-        console.log(e); 
-    })
+import restauranteRoutes from "./routes/restauranteRoutes.js";
+import orderRoutes from "./routes/orderRoutes.js";
 
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
+mongoose
+  .connect(process.env.DB_CONNECTION_STRING as string)
+  .then(() => {
+    console.log("Base de datos conectada");
+  })
+  .catch((e) => {
+    console.log("Error al conectar");
+    console.log(e);
+  });
 
 const app = express();
+
+app.use(
+  cors({
+    origin: [
+      "https://app-itz-food-frontend-nqbx.onrender.com",
+      "https://app-itz-food-frontend.onrender.com",
+      "http://localhost:5173",
+      "https://localhost:5173",
+    ],
+    credentials: true,
+  })
+);
+
+app.use(morgan("dev"));
+
+app.use("/api/order/checkout/webhook", express.raw({ type: "*/*" }));
 app.use(express.json());
-app.use(cors({
-  origin: [
-    "https://app-itz-food-frontend-nqbx.onrender.com",
-    "https://app-itz-food-frontend.onrender.com",
-    "http://localhost:5173",
-    "https://localhost:5173"
-  ],
-  credentials: true
-}));
-app.use(morgan('dev'));
 
-//Ruta para verificar que el se este ejecutando
-app.get('/health', async (req: Request, res: Response)=>{
-    res.send({message: "Servidor OK!"})
-})
+app.get("/health", async (req: Request, res: Response) => {
+  res.send({ message: "Servidor OK!" });
+});
 
-app.get('/', async(req:Request, res: Response)=>{
-    res.redirect('/health');
-})
+app.get("/", async (req: Request, res: Response) => {
+  res.redirect("/health");
+});
 
-// Cargamos las rutas dinámicamente para asegurar que dotenv haya cargado las variables
 const userRoute = (await import("./userRoute.js")).default;
-app.use('/api/user', userRoute);
 
-const port = process.env.PORT || 3000
+app.use("/api/user", userRoute);
+app.use("/api/restaurante", restauranteRoutes);
+app.use("/api/order", orderRoutes);
 
-app.listen(port, ()=>{
+const port = process.env.PORT || 3000;
+
+app.listen(port, () => {
   console.log("App corriendo en el puerto " + port);
-})
+});

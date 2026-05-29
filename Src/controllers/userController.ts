@@ -59,7 +59,7 @@ export const updateUser = async (req: Request, res: Response): Promise<any> => {
  //Funcion para obtener los datos de un usuario
  export const getUser = async (req: Request, res: Response ): Promise<any> => {
     try {
-        const currentUser = await User.findById({_id: req.userId});
+        const currentUser = await User.findById(req.userId);
 
         if (!currentUser) {
             return res.status(404).json({ message: 'Usuario no encontrado' });
