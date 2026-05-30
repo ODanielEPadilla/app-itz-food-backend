@@ -110,14 +110,23 @@ export const createCheckOutSession = async (
       return res.status(404).json({ message: "Restaurant not found" });
     }
 
+    const cartItems = checkOutSessionRequest.cartItems.map((item) => ({
+      menuItemId: item.menuItemId,
+      name: item.name,
+      quantity: parseInt(String(item.quantity), 10),
+    }));
+
     const newOrder = new Order({
-      restaurant: restaurante,
+      restaurant: restaurante._id,
       user: req.userId,
       status: "placed",
       deliveryDetails: checkOutSessionRequest.deliveryDetails,
-      cartItems: checkOutSessionRequest.cartItems,
+      cartItems,
       createdAt: new Date(),
     });
+
+    await newOrder.save();
+    console.log("Orden guardada en MongoDB:", newOrder._id.toString());
 
     const lineItems = createLineItems(checkOutSessionRequest, restaurante.menuItems);
     const session = await createSession(
@@ -170,16 +179,17 @@ export const stripeWebhookHandler = async (
   console.log("RECEIVED EVENT", event);
 
   if (event.type === "checkout.session.completed") {
-    console.log("Actualizar orden");
     const session = event.data.object as Stripe.Checkout.Session;
     const order = await Order.findById(session.metadata?.orderId);
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
-    }
 
-    order.totalAmount = session.amount_total || undefined;
-    order.status = "paid";
-    await order.save();
+    if (!order) {
+      console.log("Webhook: orden no encontrada", session.metadata?.orderId);
+    } else {
+      order.totalAmount = session.amount_total || undefined;
+      order.status = "paid";
+      await order.save();
+      console.log("Orden actualizada a paid:", order._id.toString());
+    }
   }
 
   return res.status(200).send();
@@ -205,7 +215,7 @@ export const getRestaurantOrders = async (
   try {
     const restaurant = await Restaurante.findOne({ user: req.userId });
     if (!restaurant) {
-      return res.status(404).json({ message: "Restaurante no encontrado" });
+      return res.json([]);
     }
 
     const orders = await Order.find({ restaurant: restaurant._id })
@@ -235,20 +245,28 @@ export const updateOrderStatus = async (
     }
 
     const restaurant = await Restaurante.findById(order.restaurant);
-    const ownerId =
-      restaurant?.user && typeof restaurant.user === "object" && "_id" in restaurant.user
-        ? (restaurant.user as { _id: { toString(): string } })._id.toString()
-        : String(restaurant?.user);
 
-    if (ownerId !== req.userId) {
+    if (!restaurant || String(restaurant.user) !== String(req.userId)) {
       return res
         .status(401)
         .json({ message: "El restaurante no corresponde al usuario" });
     }
 
+    const validStatuses = [
+      "placed",
+      "paid",
+      "inProgress",
+      "outForDelivery",
+      "delivered",
+    ];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: "Estatus inválido" });
+    }
+
     order.status = status;
     await order.save();
 
+    console.log("Estatus de orden actualizado:", order._id.toString(), status);
     res.status(200).json(order);
   } catch (error) {
     console.log(error);
