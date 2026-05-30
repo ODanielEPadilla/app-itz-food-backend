@@ -7,6 +7,6 @@ const router = express.Router();
 
 router.post('/', jwtCheck, createUser); //Ruta para crear un  usuario
 router.put('/', jwtCheck, jwtParse, validateUserRequest, updateUser); //Ruta para actualizar un usuario
-router.get('/', jwtCheck, jwtParse, getUser); //Ruta para obtener los datos de un usuario
+router.get("/", jwtCheck, getUser);
 
 export default router;

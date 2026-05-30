@@ -56,19 +56,24 @@ export const updateUser = async (req: Request, res: Response): Promise<any> => {
         return res.status(500).json({ message: 'Error al actualizar el usuario' });
     }
 };
- //Funcion para obtener los datos de un usuario
- export const getUser = async (req: Request, res: Response ): Promise<any> => {
-    try {
-        const currentUser = await User.findById(req.userId);
+export const getUser = async (req: Request, res: Response): Promise<any> => {
+  try {
+    const auth0Id = req.auth?.payload?.sub;
 
-        if (!currentUser) {
-            return res.status(404).json({ message: 'Usuario no encontrado' });
-        }
-
-        return res.json(currentUser);
-    } catch (error) {
-        console.log(error);
-        return res.status(500).json({ message: 'Error al obtener el usuario' });
+    if (!auth0Id) {
+      return res.status(401).json({ message: "Token inválido" });
     }
-}
+
+    const currentUser = await User.findOne({ auth0Id });
+
+    if (!currentUser) {
+      return res.status(404).json({ message: "Usuario no encontrado" });
+    }
+
+    return res.json(currentUser);
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ message: "Error al obtener el usuario" });
+  }
+};
  
