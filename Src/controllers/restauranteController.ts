@@ -2,7 +2,20 @@ import type { Request, Response } from "express";
 import Restaurante from "../models/restauranteModel.js";
 import cloudinary from "cloudinary";
 
+const ensureCloudinaryConfig = () => {
+  const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } =
+    process.env;
+
+  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
+    throw new Error(
+      "Faltan variables de Cloudinary en el servidor (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET)"
+    );
+  }
+};
+
 const uploadImage = async (image: Express.Multer.File) => {
+  ensureCloudinaryConfig();
+
   const base64Image = Buffer.from(image.buffer).toString("base64");
   const dataURI = `data:${image.mimetype};base64,${base64Image}`;
 
@@ -15,8 +28,27 @@ const uploadImage = async (image: Express.Multer.File) => {
 
 const parseArrayField = (field: unknown): string[] => {
   if (Array.isArray(field)) return field as string[];
-  if (typeof field === "string") return JSON.parse(field);
+  if (typeof field === "string" && field.trim()) return JSON.parse(field);
   return [];
+};
+
+const parseMenuItems = (field: unknown) => {
+  const raw =
+    typeof field === "string"
+      ? JSON.parse(field)
+      : Array.isArray(field)
+        ? field
+        : [];
+
+  return raw.map((item: { name: string; price: string | number }) => ({
+    name: item.name,
+    price: Number(item.price),
+  }));
+};
+
+const getErrorMessage = (error: unknown) => {
+  if (error instanceof Error) return error.message;
+  return String(error);
 };
 
 export const getRestaurante = async (req: Request, res: Response) => {
@@ -41,9 +73,22 @@ export const getRestaurante = async (req: Request, res: Response) => {
 
 export const createRestaurante = async (req: Request, res: Response) => {
   try {
+    const existing = await Restaurante.findOne({ user: req.userId });
+    if (existing) {
+      return res.status(409).json({
+        message: "Ya tienes un restaurante registrado. Usa la pestaña Administrar restaurante para editarlo.",
+      });
+    }
+
     if (!req.file) {
       return res.status(400).json({
-        message: "No se subió ninguna imagen",
+        message: "No se subió ninguna imagen. Selecciona un archivo JPG o PNG.",
+      });
+    }
+
+    if (!req.body.restaurantName || !req.body.city || !req.body.country) {
+      return res.status(400).json({
+        message: "Faltan datos obligatorios del restaurante",
       });
     }
 
@@ -57,19 +102,21 @@ export const createRestaurante = async (req: Request, res: Response) => {
       deliveryPrice: Number(req.body.deliveryPrice),
       estimatedDeliveryTime: Number(req.body.estimatedDeliveryTime),
       cuisines: parseArrayField(req.body.cuisines),
-      menuItems: JSON.parse(req.body.menuItems),
+      menuItems: parseMenuItems(req.body.menuItems),
       imageUrl,
       lastUpdate: new Date(),
     });
 
     await restaurante.save();
 
+    console.log("Restaurante creado:", restaurante._id.toString());
     res.status(201).send(restaurante);
   } catch (error) {
-    console.log(error);
+    console.error("Error en createRestaurante:", error);
 
     res.status(500).json({
       message: "Error al crear el restaurante",
+      details: getErrorMessage(error),
     });
   }
 };
@@ -90,7 +137,7 @@ export const updateRestaurante = async (req: Request, res: Response) => {
     restaurante.deliveryPrice = Number(req.body.deliveryPrice);
     restaurante.estimatedDeliveryTime = Number(req.body.estimatedDeliveryTime);
     restaurante.cuisines = parseArrayField(req.body.cuisines);
-    restaurante.menuItems = JSON.parse(req.body.menuItems);
+    restaurante.menuItems = parseMenuItems(req.body.menuItems);
     restaurante.lastUpdate = new Date();
 
     if (req.file) {
