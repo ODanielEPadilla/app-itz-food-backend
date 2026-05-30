@@ -184,3 +184,74 @@ export const stripeWebhookHandler = async (
 
   return res.status(200).send();
 };
+
+export const getOrders = async (req: Request, res: Response): Promise<any> => {
+  try {
+    const orders = await Order.find({ user: req.userId })
+      .populate("restaurant")
+      .populate("user");
+
+    res.json(orders);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Error al obtener las ordenes" });
+  }
+};
+
+export const getRestaurantOrders = async (
+  req: Request,
+  res: Response
+): Promise<any> => {
+  try {
+    const restaurant = await Restaurante.findOne({ user: req.userId });
+    if (!restaurant) {
+      return res.status(404).json({ message: "Restaurante no encontrado" });
+    }
+
+    const orders = await Order.find({ restaurant: restaurant._id })
+      .populate("restaurant")
+      .populate("user");
+
+    res.json(orders);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      message: "Error al obtener las ordenes para un restaurante",
+    });
+  }
+};
+
+export const updateOrderStatus = async (
+  req: Request,
+  res: Response
+): Promise<any> => {
+  try {
+    const { orderId } = req.params;
+    const { status } = req.body;
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      return res.status(404).json({ message: "Orden no encontrada" });
+    }
+
+    const restaurant = await Restaurante.findById(order.restaurant);
+    const ownerId =
+      restaurant?.user && typeof restaurant.user === "object" && "_id" in restaurant.user
+        ? (restaurant.user as { _id: { toString(): string } })._id.toString()
+        : String(restaurant?.user);
+
+    if (ownerId !== req.userId) {
+      return res
+        .status(401)
+        .json({ message: "El restaurante no corresponde al usuario" });
+    }
+
+    order.status = status;
+    await order.save();
+
+    res.status(200).json(order);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Error al actualizar el status de una orden" });
+  }
+};
