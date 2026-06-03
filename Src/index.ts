@@ -30,8 +30,10 @@ const app = express();
 app.use(
   cors({
     origin: [
-      "https://app-itz-food-frontend-2t44.onrender.com",
-      "http://localhost:5173"
+      "https://app-itz-food-frontend-xh5u.onrender.com",
+      "https://app-itz-food-frontend-j6s7.onrender.com",
+      "http://localhost:5173",
+      "https://localhost:5173",
     ],
     credentials: true,
   })
